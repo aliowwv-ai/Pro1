@@ -12,7 +12,14 @@ const express = require('express');
 
 const app = express();
 app.get('/', (req, res) => res.send('Bot is alive'));
-app.listen(process.env.PORT || 3000);
+const app = express();
+app.get('/', (req, res) => res.send('Bot is alive'));
+const PORT = process.env.PORT || 3000;
+
+app.listen(PORT, () => {
+  console.log(`🌍 Web server running on port ${PORT}`);
+  console.log(`🔗 Your Railway URL will appear in the Networking tab`);
+});
 
 const client = new Client({
   intents: [
