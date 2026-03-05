@@ -6,19 +6,20 @@ const {
   Routes, 
   PermissionFlagsBits 
 } = require('discord.js');
+
 const { REST } = require('@discordjs/rest');
 const fs = require('fs');
 const express = require('express');
 
 const app = express();
-app.get('/', (req, res) => res.send('Bot is alive'));
-const app = express();
-
 const PORT = process.env.PORT || 3000;
 
+app.get('/', (req, res) => {
+  res.send('Bot is alive');
+});
+
 app.listen(PORT, () => {
-  console.log(`🌍 Web server running on port ${PORT}`);
-  console.log(`🔗 Your Railway URL will appear in the Networking tab`);
+  console.log(`Web server running on port ${PORT}`);
 });
 
 const client = new Client({
@@ -37,6 +38,7 @@ const CLIENT_ID = process.env.CLIENT_ID;
 const GUILD_ID = process.env.GUILD_ID;
 
 let data = {};
+
 if (fs.existsSync("data.json")) {
   data = JSON.parse(fs.readFileSync("data.json"));
 }
@@ -54,6 +56,7 @@ function ensureUser(id) {
 function checkLevelUp(userId) {
   const user = data[userId];
   const newLevel = Math.floor(user.balance / 100);
+
   if (newLevel > user.level) {
     user.level = newLevel;
   }
@@ -66,36 +69,44 @@ client.once("ready", async () => {
     new SlashCommandBuilder()
       .setName('resetcoins')
       .setDescription('Reset user coins')
-      .addUserOption(o => o.setName('user').setDescription('User').setRequired(true))
+      .addUserOption(o =>
+        o.setName('user').setDescription('User').setRequired(true)
+      )
       .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
 
     new SlashCommandBuilder()
       .setName('addcoins')
       .setDescription('Add coins to user')
-      .addUserOption(o => o.setName('user').setDescription('User').setRequired(true))
-      .addIntegerOption(o => o.setName('amount').setDescription('Amount').setRequired(true))
+      .addUserOption(o =>
+        o.setName('user').setDescription('User').setRequired(true)
+      )
+      .addIntegerOption(o =>
+        o.setName('amount').setDescription('Amount').setRequired(true)
+      )
       .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
   ].map(c => c.toJSON());
 
   const rest = new REST({ version: '10' }).setToken(TOKEN);
-  await rest.put(Routes.applicationGuildCommands(CLIENT_ID, GUILD_ID), { body: commands });
+
+  await rest.put(
+    Routes.applicationGuildCommands(CLIENT_ID, GUILD_ID),
+    { body: commands }
+  );
 
   console.log("Slash commands registered");
 });
 
-
-// 💎 عملة من الريأكشن مع كولداون
 client.on("messageReactionAdd", (reaction, user) => {
   if (user.bot) return;
 
   ensureUser(user.id);
 
   const now = Date.now();
-  if (now - data[user.id].lastReaction < 10000) return; // 10 ثواني
+
+  if (now - data[user.id].lastReaction < 10000) return;
 
   data[user.id].lastReaction = now;
 
-  // 🎁 5% جائزة
   const random = Math.random();
   let earned = 1;
 
@@ -104,12 +115,11 @@ client.on("messageReactionAdd", (reaction, user) => {
   }
 
   data[user.id].balance += earned;
+
   checkLevelUp(user.id);
   saveData();
 });
 
-
-// 💬 أوامر عادية
 client.on("messageCreate", (message) => {
   if (message.author.bot) return;
 
@@ -127,6 +137,7 @@ client.on("messageCreate", (message) => {
       .slice(0, 10);
 
     let text = "🏆 Top 10:\n\n";
+
     sorted.forEach((u, i) => {
       text += `${i + 1}- <@${u[0]}> | 💎 ${u[1].balance} | 👑 ${u[1].level}\n`;
     });
@@ -149,13 +160,13 @@ client.on("messageCreate", (message) => {
 
     data[message.author.id].balance -= amount;
     data[member.id].balance += amount;
+
     checkLevelUp(member.id);
     saveData();
 
     return message.reply(`تم التحويل ✅`);
   }
 
-  // 🛒 متجر
   if (message.content === "!shop") {
     return message.reply(
       "🛒 المتجر:\n1️⃣ VIP Role = 500 💎\nاكتب !buy 1 للشراء"
@@ -167,23 +178,24 @@ client.on("messageCreate", (message) => {
       return message.reply("ما معك كفاية 💎");
 
     data[message.author.id].balance -= 500;
+
     saveData();
 
     return message.reply("تم الشراء 🎉 (ضيف رول VIP يدويًا)");
   }
 });
 
-
-// ⚙️ أوامر الإدارة
 client.on("interactionCreate", async interaction => {
   if (!interaction.isChatInputCommand()) return;
 
   if (interaction.commandName === "resetcoins") {
     const user = interaction.options.getUser("user");
+
     ensureUser(user.id);
 
     data[user.id].balance = 0;
     data[user.id].level = 0;
+
     saveData();
 
     return interaction.reply(`تم تصفير ${user.username}`);
@@ -194,7 +206,9 @@ client.on("interactionCreate", async interaction => {
     const amount = interaction.options.getInteger("amount");
 
     ensureUser(user.id);
+
     data[user.id].balance += amount;
+
     checkLevelUp(user.id);
     saveData();
 
