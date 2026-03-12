@@ -10,7 +10,10 @@ const {
   Routes, 
   PermissionFlagsBits, 
   EmbedBuilder, 
-  Colors 
+  Colors,
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle
 } = require('discord.js');
 
 const { REST } = require('@discordjs/rest');
@@ -21,7 +24,6 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 app.get('/', (req, res) => res.send('Bot is alive'));
-
 app.listen(PORT, () => console.log(`🌍 Web server running on port ${PORT}`));
 
 const client = new Client({
@@ -58,7 +60,7 @@ function checkLevelUp(userId) {
   if (newLevel > user.level) user.level = newLevel;
 }
 
-// 💎 إعداد الـ Slash Commands للإدارة
+// 💎 إعداد الـ Slash Commands للإدارة + /send PRO
 client.once("ready", async () => {
   console.log(`Logged in as ${client.user.tag}`);
 
@@ -75,6 +77,20 @@ client.once("ready", async () => {
       .addUserOption(o => o.setName('user').setDescription('User').setRequired(true))
       .addIntegerOption(o => o.setName('amount').setDescription('Amount').setRequired(true))
       .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
+
+    // ✨ /send PRO
+    new SlashCommandBuilder()
+      .setName('send')
+      .setDescription('ارسال رسالة احترافية')
+      .addChannelOption(option => option.setName('room').setDescription('اختار الروم').setRequired(true))
+      .addStringOption(option => option.setName('message').setDescription('اكتب الرسالة').setRequired(true))
+      .addStringOption(option => option.setName('type').setDescription('نوع الرسالة').setRequired(true)
+        .addChoices({ name: 'عادي', value: 'normal' }, { name: 'Embed', value: 'embed' }))
+      .addStringOption(option => option.setName('title').setDescription('عنوان الامبيد'))
+      .addStringOption(option => option.setName('color').setDescription('لون الامبيد مثال: Red'))
+      .addStringOption(option => option.setName('image').setDescription('رابط صورة'))
+      .addStringOption(option => option.setName('buttontext').setDescription('اسم الزر'))
+      .addStringOption(option => option.setName('buttonlink').setDescription('رابط الزر'))
   ].map(c => c.toJSON());
 
   const rest = new REST({ version: '10' }).setToken(TOKEN);
@@ -89,7 +105,7 @@ client.on("messageReactionAdd", (reaction, user) => {
   ensureUser(user.id);
 
   const now = Date.now();
-  if (now - data[user.id].lastReaction < 10000) return; // 10 ثواني cooldown
+  if (now - data[user.id].lastReaction < 10000) return;
   data[user.id].lastReaction = now;
 
   let earned = Math.random() <= 0.05 ? 5 : 1;
@@ -98,17 +114,15 @@ client.on("messageReactionAdd", (reaction, user) => {
   saveData();
 });
 
-// 💬 أوامر البوت
+// 💬 أوامر البوت النصية القديمة
 client.on("messageCreate", async (message) => {
   if (message.author.bot) return;
   ensureUser(message.author.id);
 
-  // !c رصيد
   if (message.content === "!c") {
     return message.reply(`💎 رصيدك: ${data[message.author.id].balance}\n👑 لفل: ${data[message.author.id].level}`);
   }
 
-  // !top قائمة Top 10 مع Embed
   if (message.content === "!top") {
     const sorted = Object.entries(data).sort((a,b) => b[1].balance - a[1].balance).slice(0,10);
     const embed = new EmbedBuilder()
@@ -118,7 +132,6 @@ client.on("messageCreate", async (message) => {
     return message.reply({ embeds: [embed] });
   }
 
-  // !t تحويل كوينز
   if (message.content.startsWith("!t")) {
     const args = message.content.split(" ");
     const member = message.mentions.users.first();
@@ -137,10 +150,9 @@ client.on("messageCreate", async (message) => {
     return message.reply(`تم التحويل ✅`);
   }
 
-  // !daily أمر يومي 10 💎
   if (message.content === "!daily") {
     const now = Date.now();
-    if (now - data[message.author.id].lastDaily < 86400000) // 24 ساعة
+    if (now - data[message.author.id].lastDaily < 86400000)
       return message.reply("💎 يمكنك أخذ الـ daily كل 24 ساعة فقط!");
 
     data[message.author.id].balance += 10;
@@ -151,7 +163,6 @@ client.on("messageCreate", async (message) => {
     return message.reply("🎁 تم أخذ 10 💎 اليوم!");
   }
 
-  // 🛒 متجر + إنشاء رتبة شكلية
   if (message.content.startsWith("!shop")) {
     return message.reply(
       "🛒 المتجر:\n1️⃣ VIP Role = 500 💎\n2️⃣ إنشاء رتبة شكلية = 100 💎\nاكتب !buy 1 أو !buy 2"
@@ -191,31 +202,64 @@ client.on("messageCreate", async (message) => {
   }
 });
 
-// ⚙️ أوامر الإدارة عبر Slash Commands
+// ⚙️ أوامر الإدارة و /send PRO
 client.on("interactionCreate", async interaction => {
   if (!interaction.isChatInputCommand()) return;
 
+  // 🔹 أوامر الإدارة
   if (interaction.commandName === "resetcoins") {
     const user = interaction.options.getUser("user");
     ensureUser(user.id);
-
     data[user.id].balance = 0;
     data[user.id].level = 0;
     saveData();
-
     return interaction.reply(`تم تصفير ${user.username}`);
   }
 
   if (interaction.commandName === "addcoins") {
     const user = interaction.options.getUser("user");
     const amount = interaction.options.getInteger("amount");
-
     ensureUser(user.id);
     data[user.id].balance += amount;
     checkLevelUp(user.id);
     saveData();
-
     return interaction.reply(`تم إضافة ${amount} 💎`);
+  }
+
+  // 🔹 /send PRO
+  if (interaction.commandName === "send") {
+    const channel = interaction.options.getChannel("room");
+    const message = interaction.options.getString("message");
+    const type = interaction.options.getString("type");
+    const title = interaction.options.getString("title");
+    const color = interaction.options.getString("color") || "Blue";
+    const image = interaction.options.getString("image");
+    const buttonText = interaction.options.getString("buttontext");
+    const buttonLink = interaction.options.getString("buttonlink");
+
+    let components = [];
+    if (buttonText && buttonLink) {
+      const button = new ButtonBuilder()
+        .setLabel(buttonText)
+        .setStyle(ButtonStyle.Link)
+        .setURL(buttonLink);
+      const row = new ActionRowBuilder().addComponents(button);
+      components.push(row);
+    }
+
+    if (type === "embed") {
+      const embed = new EmbedBuilder()
+        .setDescription(message)
+        .setColor(color);
+      if (title) embed.setTitle(title);
+      if (image) embed.setImage(image);
+
+      await channel.send({ embeds: [embed], components: components });
+    } else {
+      await channel.send({ content: message, components: components });
+    }
+
+    await interaction.reply({ content: "✅ تم ارسال الرسالة بنجاح", ephemeral: true });
   }
 });
 
