@@ -1,132 +1,105 @@
-// ✨ منع تحذيرات Deprecation
-process.removeAllListeners('warning');
-process.on('warning', e => {});
-
-const { 
-  Client, GatewayIntentBits, Partials, SlashCommandBuilder, 
-  Routes, PermissionFlagsBits, EmbedBuilder, Colors,
-  ActionRowBuilder, ButtonBuilder, ButtonStyle 
-} = require('discord.js');
-
+const { Client, GatewayIntentBits, Partials, SlashCommandBuilder, Routes, PermissionFlagsBits, EmbedBuilder } = require('discord.js');
 const { REST } = require('@discordjs/rest');
-const mongoose = require('mongoose');
+const { Pool } = require('pg');
 const express = require('express');
 
 // --- إعداد السيرفر للـ Uptime ---
 const app = express();
-app.get('/', (req, res) => res.send('Bot is online via MongoDB!'));
+app.get('/', (req, res) => res.send('Bot is Live with PostgreSQL!'));
 app.listen(process.env.PORT || 3000);
 
-// --- إعداد قاعدة البيانات (MongoDB) ---
-mongoose.connect(process.env.MONGO_URI)
-  .then(() => console.log('✅ متصل بقاعدة بيانات MongoDB'))
-  .catch(err => console.error('❌ خطأ في اتصال MongoDB:', err));
-
-const DataSchema = new mongoose.Schema({
-  guildId: { type: String, required: true, unique: true },
-  users: { type: Object, default: {} },
-  responses: { type: Object, default: {} }
+// --- إعداد قاعدة بيانات PostgreSQL ---
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL, // Railway يوفر هذا المتغير تلقائياً
+  ssl: { rejectUnauthorized: false }
 });
 
-const DataModel = mongoose.model('BotData', DataSchema);
+// دالة لإنشاء الجداول عند التشغيل الأول
+async function initDB() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS bot_data (
+      guild_id TEXT PRIMARY KEY,
+      users JSONB DEFAULT '{}',
+      responses JSONB DEFAULT '{}'
+    )
+  `);
+  console.log('✅ PostgreSQL Database Initialized');
+}
 
 // --- إعداد البوت ---
 const client = new Client({
-  intents: [
-    GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages,
-    GatewayIntentBits.GuildMessageReactions, GatewayIntentBits.GuildMembers,
-    GatewayIntentBits.MessageContent
-  ],
-  partials: [Partials.Message, Partials.Channel, Partials.Reaction]
+  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent, GatewayIntentBits.GuildMembers],
+  partials: [Partials.Message, Partials.Channel]
 });
 
 const { TOKEN, CLIENT_ID, GUILD_ID } = process.env;
-let data = { users: {}, responses: {} };
 
-// دالة لجلب البيانات
-async function loadData() {
-  let dbData = await DataModel.findOne({ guildId: GUILD_ID });
-  if (!dbData) {
-    dbData = await DataModel.create({ guildId: GUILD_ID });
-  }
-  data = dbData;
-}
-
-// دالة لحفظ البيانات
-async function saveData() {
-  await DataModel.findOneAndUpdate({ guildId: GUILD_ID }, { 
-    users: data.users, 
-    responses: data.responses 
-  });
-}
-
-function ensureUser(id) {
-  if (!data.users[id]) data.users[id] = { balance: 0, level: 0, lastReaction: 0, lastDaily: 0 };
-}
-
-// --- أحداث البوت ---
 client.once("ready", async () => {
-  await loadData();
+  await initDB();
   console.log(`Logged in as ${client.user.tag}`);
 
   const commands = [
-    new SlashCommandBuilder().setName('add-response').setDescription('إضافة رد تلقائي').addStringOption(o => o.setName('word').setDescription('الكلمة').setRequired(true)).addStringOption(o => o.setName('reply').setDescription('الرد').setRequired(true)).setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages),
+    new SlashCommandBuilder().setName('add-response').setDescription('إضافة رد').addStringOption(o => o.setName('word').setRequired(true)).addStringOption(o => o.setName('reply').setRequired(true)),
     new SlashCommandBuilder().setName('list-responses').setDescription('عرض الردود'),
-    new SlashCommandBuilder().setName('remove-response').setDescription('حذف رد').addStringOption(o => o.setName('word').setDescription('الكلمة').setRequired(true)).setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages),
-    new SlashCommandBuilder().setName('addcoins').setDescription('إضافة عملات').addUserOption(o => o.setName('user').setRequired(true)).addIntegerOption(o => o.setName('amount').setRequired(true)).setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+    new SlashCommandBuilder().setName('addcoins').setDescription('إضافة عملات').addUserOption(o => o.setName('user').setRequired(true)).addIntegerOption(o => o.setName('amount').setRequired(true))
   ].map(c => c.toJSON());
 
   const rest = new REST({ version: '10' }).setToken(TOKEN);
   await rest.put(Routes.applicationGuildCommands(CLIENT_ID, GUILD_ID), { body: commands });
 });
 
+// دالة مساعدة لجلب بيانات السيرفر
+async function getGuildData(guildId) {
+  const res = await pool.query('SELECT * FROM bot_data WHERE guild_id = $1', [guildId]);
+  if (res.rows.length === 0) {
+    const newRow = await pool.query('INSERT INTO bot_data (guild_id) VALUES ($1) RETURNING *', [guildId]);
+    return newRow.rows[0];
+  }
+  return res.rows[0];
+}
+
 client.on("messageCreate", async (message) => {
   if (message.author.bot) return;
+  const data = await getGuildData(message.guildId);
 
-  // 1. فحص الردود التلقائية
-  if (data.responses && data.responses[message.content]) {
+  // الردود التلقائية
+  if (data.responses[message.content]) {
     return message.reply(data.responses[message.content]);
   }
 
-  // 2. نظام العملات
-  ensureUser(message.author.id);
+  // نظام العملات البسيط
   if (message.content === "!c") {
-    return message.reply(`💎 رصيدك: ${data.users[message.author.id].balance}\n👑 لفل: ${data.users[message.author.id].level}`);
+    const userData = data.users[message.author.id] || { balance: 0 };
+    return message.reply(`💎 رصيدك: ${userData.balance}`);
   }
 });
 
 client.on("interactionCreate", async (interaction) => {
   if (!interaction.isChatInputCommand()) return;
+  const data = await getGuildData(interaction.guildId);
 
   if (interaction.commandName === "add-response") {
     const word = interaction.options.getString("word");
     const reply = interaction.options.getString("reply");
     data.responses[word] = reply;
-    await saveData(); // حفظ دائم في السحاب
-    return interaction.reply(`✅ تم الحفظ: **${word}**`);
+    await pool.query('UPDATE bot_data SET responses = $1 WHERE guild_id = $2', [data.responses, interaction.guildId]);
+    return interaction.reply(`✅ تم حفظ الرد لـ: **${word}**`);
   }
 
   if (interaction.commandName === "list-responses") {
     const list = Object.entries(data.responses).map(([w, r]) => `• **${w}** -> ${r}`).join('\n') || "لا يوجد ردود.";
-    return interaction.reply({ embeds: [new EmbedBuilder().setTitle("الردود التلقائية").setDescription(list)] });
-  }
-
-  if (interaction.commandName === "remove-response") {
-    const word = interaction.options.getString("word");
-    delete data.responses[word];
-    await saveData();
-    return interaction.reply(`🗑️ تم حذف: ${word}`);
+    return interaction.reply({ embeds: [new EmbedBuilder().setTitle("الردود").setDescription(list)] });
   }
 
   if (interaction.commandName === "addcoins") {
     const user = interaction.options.getUser("user");
     const amount = interaction.options.getInteger("amount");
-    ensureUser(user.id);
+    if (!data.users[user.id]) data.users[user.id] = { balance: 0 };
     data.users[user.id].balance += amount;
-    await saveData();
-    return interaction.reply(`✅ تم إضافة ${amount} لـ ${user.username}`);
+    await pool.query('UPDATE bot_data SET users = $1 WHERE guild_id = $2', [data.users, interaction.guildId]);
+    return interaction.reply(`✅ تم إضافة ${amount} عملة لـ ${user.username}`);
   }
 });
 
 client.login(TOKEN);
-                                   
+  
