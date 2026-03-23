@@ -3,7 +3,7 @@ const { REST } = require('@discordjs/rest');
 const { Pool } = require('pg');
 const express = require('express');
 
-// --- Uptime Server ---
+// --- Uptime Server wew ---
 const app = express();
 app.get('/', (req, res) => res.send('Bot is Active!'));
 app.listen(process.env.PORT || 3000);
