@@ -16,7 +16,7 @@ const client = new Client({
 const TOKEN     = process.env.TOKEN;
 const CLIENT_ID = process.env.CLIENT_ID;
 
-// ─── Channel names (create these in your server) ──────────────────────────────
+// ─── Channel namesو (create these in your server) ──────────────────────────────
 const DATA_CHANNEL_NAME = '📦・bot-data';   // stores auto-replies & banned words
 const LOG_CHANNEL_NAME  = '📋・mod-log';    // logs banned word usage
 
