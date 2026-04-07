@@ -1,6 +1,6 @@
 
 
-  cost {Client, GatewayIntentBits, Partials,
+  const {Client, GatewayIntentBits, Partials,
   EmbedBuilder, Events, REST, Routes, SlashCommandBuilder,
   PermissionFlagsBits, ChannelType,
 } = require('discord.js');
