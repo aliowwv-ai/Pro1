@@ -1,5 +1,5 @@
 
-require('dotenv').config();const {
+
   Client, GatewayIntentBits, Partials,
   EmbedBuilder, Events, REST, Routes, SlashCommandBuilder,
   PermissionFlagsBits, ChannelType,
